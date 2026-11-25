@@ -1,0 +1,234 @@
+if not game:IsLoaded() then game.Loaded:Wait() end
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UIS = game:GetService("UserInputService")
+local CoreGui = game:GetService("CoreGui")
+
+local LP = Players.LocalPlayer
+getgenv().KayutkaHubConfig = {
+    SpeedHack = false,
+    WalkSpeed = 16,
+    AutoJump = false,
+    AutoFarmLevel = false,
+    AntiAFK = true
+}
+
+local ICON_ASSET_ID = 93304053246287
+local ICON_ID = "rbxthumb://type=Asset&id=" .. ICON_ASSET_ID .. "&w=150&h=150"
+local FALLBACK_ICON_ID = "rbxassetid://" .. ICON_ASSET_ID
+local ACCENT_COLOR = Color3.fromRGB(168, 85, 247)
+local Lang, AirPos = "AR", nil
+local Locales = {
+    AR = {
+        Title = "KAYUTKA HUB • لوحة التحكم",
+        Status = "جاهز للتشغيل",
+        Speed = "السرعة (1 - 676767)",
+        SpeedHack = "هاك السرعة",
+        AutoJump = "قفز تلقائي",
+        AutoFarm = "تجميع جوي",
+        AntiAFK = "منع الخمول"
+    },
+    EN = {
+        Title = "KAYUTKA HUB • CONTROL",
+        Status = "READY",
+        Speed = "Speed (1 - 676767)",
+        SpeedHack = "Speed Hack",
+        AutoJump = "Auto Jump",
+        AutoFarm = "Air Farm",
+        AntiAFK = "Anti-AFK"
+    }
+}
+
+-- Anti-AFK thân thiện với Mobile (không dùng VirtualInputManager)
+LP.Idled:Connect(function()
+    if getgenv().KayutkaHubConfig.AntiAFK then
+        local cam = workspace.CurrentCamera
+        if cam then
+            cam.CFrame = cam.CFrame * CFrame.Angles(0, math.rad(1), 0)
+        end
+    end
+end)
+
+local GuiParent = (syn and syn.protect_gui) and CoreGui or (gethui and gethui() or CoreGui)
+
+local Gui = Instance.new("ScreenGui")
+Gui.Name, Gui.ResetOnSpawn, Gui.IgnoreGuiInset, Gui.DisplayOrder, Gui.ZIndexBehavior = "KayutkaHubGui", false, true, 999999, Enum.ZIndexBehavior.Sibling
+if syn and syn.protect_gui then syn.protect_gui(Gui) end
+Gui.Parent = GuiParent
+
+-- زر عائم دائري بإطار بنفسجي حول الأيقونة
+local ToggleBtn = Instance.new("ImageButton", Gui)
+ToggleBtn.Size, ToggleBtn.Position, ToggleBtn.BackgroundColor3 = UDim2.new(0, 48, 0, 48), UDim2.new(0, 18, 0, 72), Color3.fromRGB(22, 14, 34)
+ToggleBtn.Image, ToggleBtn.Draggable, ToggleBtn.Active, ToggleBtn.Visible = ICON_ID, true, true, true
+Instance.new("UICorner", ToggleBtn).CornerRadius = UDim.new(1, 0)
+local toggleStroke = Instance.new("UIStroke", ToggleBtn)
+toggleStroke.Color = ACCENT_COLOR
+toggleStroke.Thickness = 2
+
+task.spawn(function()
+    task.wait(2)
+    if ToggleBtn and ToggleBtn.Parent and not ToggleBtn.IsLoaded then
+        ToggleBtn.Image = FALLBACK_ICON_ID
+    end
+end)
+
+-- النافذة الرئيسية باللون البنفسجي الداكن
+local Main = Instance.new("Frame", Gui)
+Main.Size, Main.Position, Main.BackgroundColor3 = UDim2.new(0, 370, 0, 260), UDim2.new(0.5, -185, 0.5, -130), Color3.fromRGB(18, 12, 28)
+Main.Active, Main.Draggable, Main.Visible = true, true, true
+Instance.new("UICorner", Main).CornerRadius = UDim.new(0, 14)
+local mainStroke = Instance.new("UIStroke", Main)
+mainStroke.Color = ACCENT_COLOR
+mainStroke.Thickness = 1.6
+
+ToggleBtn.MouseButton1Click:Connect(function() Main.Visible = not Main.Visible end)
+UIS.InputBegan:Connect(function(i, gp)
+    if not gp and i.KeyCode == Enum.KeyCode.RightShift then
+        Main.Visible = not Main.Visible
+    end
+end)
+
+-- شريط علوي (Top Bar)
+local TopBar = Instance.new("Frame", Main)
+TopBar.Size, TopBar.Position, TopBar.BackgroundColor3 = UDim2.new(1, -16, 0, 40), UDim2.new(0, 8, 0, 8), Color3.fromRGB(29, 18, 46)
+Instance.new("UICorner", TopBar).CornerRadius = UDim.new(0, 10)
+local topStroke = Instance.new("UIStroke", TopBar)
+topStroke.Color = Color3.fromRGB(126, 58, 237)
+topStroke.Thickness = 1
+
+local StatusDot = Instance.new("Frame", TopBar)
+StatusDot.Size, StatusDot.Position, StatusDot.BackgroundColor3 = UDim2.new(0, 8, 0, 8), UDim2.new(0, 12, 0.5, -4), Color3.fromRGB(216, 180, 254)
+Instance.new("UICorner", StatusDot).CornerRadius = UDim.new(1, 0)
+
+local Title = Instance.new("TextLabel", TopBar)
+Title.Size, Title.Position, Title.BackgroundTransparency = UDim2.new(1, -110, 1, 0), UDim2.new(0, 26, 0, 0), 1
+Title.Text, Title.TextColor3, Title.TextSize, Title.Font, Title.TextXAlignment = Locales[Lang].Title, Color3.fromRGB(245, 235, 255), 12, Enum.Font.GothamBold, Enum.TextXAlignment.Left
+
+local LangBtn = Instance.new("TextButton", TopBar)
+LangBtn.Size, LangBtn.Position, LangBtn.BackgroundColor3, LangBtn.Text = UDim2.new(0, 48, 0, 24), UDim2.new(1, -82, 0.5, -12), Color3.fromRGB(59, 28, 102), "EN/AR"
+LangBtn.TextColor3, LangBtn.TextSize, LangBtn.Font = Color3.fromRGB(233, 213, 255), 10, Enum.Font.GothamBold
+Instance.new("UICorner", LangBtn).CornerRadius = UDim.new(0, 6)
+local langStroke = Instance.new("UIStroke", LangBtn)
+langStroke.Color = ACCENT_COLOR
+langStroke.Thickness = 1
+
+local Close = Instance.new("TextButton", TopBar)
+Close.Size, Close.Position, Close.BackgroundColor3, Close.Text = UDim2.new(0, 24, 0, 24), UDim2.new(1, -30, 0.5, -12), Color3.fromRGB(147, 51, 234), "✕"
+Close.TextColor3, Close.TextSize, Close.Font = Color3.new(1, 1, 1), 11, Enum.Font.GothamBold
+Instance.new("UICorner", Close).CornerRadius = UDim.new(0, 6)
+Close.MouseButton1Click:Connect(function()
+    Gui:Destroy()
+end)
+
+local List = Instance.new("ScrollingFrame", Main)
+List.Size, List.Position, List.BackgroundTransparency = UDim2.new(1, -16, 1, -58), UDim2.new(0, 8, 0, 52), 1
+List.CanvasSize, List.AutomaticCanvasSize, List.ScrollBarThickness = UDim2.new(0, 0, 0, 0), Enum.AutomaticSize.Y, 3
+List.ScrollBarImageColor3 = ACCENT_COLOR
+local Layout = Instance.new("UIListLayout", List)
+Layout.SortOrder, Layout.Padding = Enum.SortOrder.LayoutOrder, UDim.new(0, 6)
+
+local Refs = {}
+local function AddToggle(key, def, cb)
+    local F = Instance.new("Frame", List)
+    F.Size, F.BackgroundColor3 = UDim2.new(1, 0, 0, 36), Color3.fromRGB(29, 18, 46)
+    Instance.new("UICorner", F).CornerRadius = UDim.new(0, 8)
+    local rowStroke = Instance.new("UIStroke", F)
+    rowStroke.Color = Color3.fromRGB(91, 33, 182)
+    rowStroke.Thickness = 1
+
+    local L = Instance.new("TextLabel", F)
+    L.Size, L.Position, L.BackgroundTransparency = UDim2.new(0.7, 0, 1, 0), UDim2.new(0, 12, 0, 0), 1
+    L.Text, L.TextColor3, L.TextSize, L.Font, L.TextXAlignment = Locales[Lang][key], Color3.fromRGB(243, 232, 255), 12, Enum.Font.GothamMedium, Enum.TextXAlignment.Left
+    table.insert(Refs, { L = L, K = key })
+
+    local B = Instance.new("TextButton", F)
+    B.Size, B.Position, B.BackgroundColor3, B.Text = UDim2.new(0, 42, 0, 20), UDim2.new(1, -52, 0.5, -10), def and ACCENT_COLOR or Color3.fromRGB(52, 34, 78), ""
+    Instance.new("UICorner", B).CornerRadius = UDim.new(1, 0)
+
+    local C = Instance.new("Frame", B)
+    C.Size, C.Position, C.BackgroundColor3 = UDim2.new(0, 16, 0, 16), def and UDim2.new(1, -18, 0.5, -8) or UDim2.new(0, 2, 0.5, -8), Color3.fromRGB(250, 245, 255)
+    Instance.new("UICorner", C).CornerRadius = UDim.new(1, 0)
+
+    local s = def
+    B.MouseButton1Click:Connect(function()
+        s = not s
+        C.Position = s and UDim2.new(1, -18, 0.5, -8) or UDim2.new(0, 2, 0.5, -8)
+        B.BackgroundColor3 = s and ACCENT_COLOR or Color3.fromRGB(52, 34, 78)
+        cb(s)
+    end)
+end
+
+local function AddNum(key, def, minV, maxV, cb)
+    local F = Instance.new("Frame", List)
+    F.Size, F.BackgroundColor3 = UDim2.new(1, 0, 0, 36), Color3.fromRGB(29, 18, 46)
+    Instance.new("UICorner", F).CornerRadius = UDim.new(0, 8)
+    local rowStroke = Instance.new("UIStroke", F)
+    rowStroke.Color = Color3.fromRGB(91, 33, 182)
+    rowStroke.Thickness = 1
+
+    local L = Instance.new("TextLabel", F)
+    L.Size, L.Position, L.BackgroundTransparency = UDim2.new(0.56, 0, 1, 0), UDim2.new(0, 12, 0, 0), 1
+    L.Text, L.TextColor3, L.TextSize, L.Font, L.TextXAlignment = Locales[Lang][key], Color3.fromRGB(243, 232, 255), 12, Enum.Font.GothamMedium, Enum.TextXAlignment.Left
+    table.insert(Refs, { L = L, K = key })
+
+    local TB = Instance.new("TextBox", F)
+    TB.Size, TB.Position, TB.BackgroundColor3 = UDim2.new(0, 84, 0, 24), UDim2.new(1, -94, 0.5, -12), Color3.fromRGB(20, 12, 32)
+    TB.Text, TB.TextColor3, TB.TextSize, TB.Font = tostring(def), Color3.fromRGB(216, 180, 254), 12, Enum.Font.GothamBold
+    Instance.new("UICorner", TB).CornerRadius = UDim.new(0, 6)
+    local tbStroke = Instance.new("UIStroke", TB)
+    tbStroke.Color = ACCENT_COLOR
+    tbStroke.Thickness = 1
+
+    TB.FocusLost:Connect(function()
+        local v = tonumber(TB.Text)
+        if v then
+            v = math.clamp(v, minV, maxV)
+            TB.Text = tostring(v)
+            cb(v)
+        else
+            TB.Text = tostring(def)
+        end
+    end)
+end
+
+LangBtn.MouseButton1Click:Connect(function()
+    Lang = Lang == "AR" and "EN" or "AR"
+    Title.Text = Locales[Lang].Title
+    for _, r in ipairs(Refs) do r.L.Text = Locales[Lang][r.K] end
+end)
+
+LP.CharacterAdded:Connect(function()
+    AirPos = nil
+end)
+
+AddToggle("SpeedHack", false, function(s)
+    getgenv().KayutkaHubConfig.SpeedHack = s
+    if not s and LP.Character and LP.Character:FindFirstChildOfClass("Humanoid") then
+        LP.Character:FindFirstChildOfClass("Humanoid").WalkSpeed = 16
+    end
+end)
+AddNum("Speed", 16, 1, 676767, function(v) getgenv().KayutkaHubConfig.WalkSpeed = v end)
+AddToggle("AutoJump", false, function(s) getgenv().KayutkaHubConfig.AutoJump = s end)
+AddToggle("AutoFarm", false, function(s)
+    getgenv().KayutkaHubConfig.AutoFarmLevel = s
+    local r = LP.Character and LP.Character:FindFirstChild("HumanoidRootPart")
+    AirPos = (s and r) and (r.Position + Vector3.new(0, 60, 0)) or nil
+end)
+AddToggle("AntiAFK", true, function(s) getgenv().KayutkaHubConfig.AntiAFK = s end)
+
+RunService.RenderStepped:Connect(function()
+    local cfg, char = getgenv().KayutkaHubConfig, LP.Character
+    if not char then return end
+    local hum, root = char:FindFirstChildOfClass("Humanoid"), char:FindFirstChild("HumanoidRootPart")
+    if hum and root then
+        if cfg.SpeedHack then hum.WalkSpeed = cfg.WalkSpeed end
+        if cfg.AutoJump and hum.FloorMaterial ~= Enum.Material.Air and not cfg.AutoFarmLevel then
+            hum:ChangeState(Enum.HumanoidStateType.Jumping)
+        end
+        if cfg.AutoFarmLevel then
+            if not AirPos then AirPos = root.Position + Vector3.new(0, 60, 0) end
+            root.CFrame, root.AssemblyLinearVelocity = CFrame.new(AirPos), Vector3.zero
+        end
+    end
+end)
