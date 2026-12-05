@@ -1,0 +1,540 @@
+if not game:IsLoaded() then game.Loaded:Wait() end
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UIS = game:GetService("UserInputService")
+local CoreGui = game:GetService("CoreGui")
+local HttpService = game:GetService("HttpService")
+
+local LP = Players.LocalPlayer
+getgenv().KayutkaHubConfig = {
+    SpeedHack = false,
+    WalkSpeed = 16,
+    AutoJump = false,
+    AutoFarmLevel = false,
+    AntiAFK = true,
+    -- ميزات المفتاح المدفوع
+    RemoveInvisibleWalls = false,
+    FlingWalls = false
+}
+
+-- إعدادات الأيقونة والمفاتيح (مجاني + مدفوع)
+local ICON_ASSET_ID = 140347293187414
+local ICON_ID = "rbxthumb://type=Asset&id=" .. ICON_ASSET_ID .. "&w=150&h=150"
+local FALLBACK_ICON_ID = "rbxassetid://" .. ICON_ASSET_ID
+local ACCENT_COLOR = Color3.fromRGB(168, 85, 247)
+local VIP_COLOR = Color3.fromRGB(234, 179, 8)
+
+local KeyConfig = {
+    DiscordLink = "https://discord.gg/SCcJZKtMRs",
+    FreeKey = "Kayutka-free",       -- مفتاح مجاني (ميزات عادية)
+    PaidKey = "Kayutka-Premium",    -- مفتاح مدفوع (ميزات إضافية: إزالة جدران خفية + قذف جدران)
+    SaveFileName = "KayutkaHub_AccessSave.json"
+}
+
+local function LoadSavedAccess()
+    if not readfile or not isfile then return nil end
+    local ok, data = pcall(function()
+        if isfile(KeyConfig.SaveFileName) then
+            return HttpService:JSONDecode(readfile(KeyConfig.SaveFileName))
+        end
+    end)
+    if ok and type(data) == "table" then
+        return data
+    end
+    return nil
+end
+
+local function SaveAccessData(tier, keyStr)
+    if not writefile then return end
+    pcall(function()
+        writefile(KeyConfig.SaveFileName, HttpService:JSONEncode({
+            Tier = tier,
+            Key = keyStr
+        }))
+    end)
+end
+
+local AccessTier = "None" -- "None" | "Free" | "Paid"
+local saved = LoadSavedAccess()
+if saved and saved.Key == KeyConfig.PaidKey and saved.Tier == "Paid" then
+    AccessTier = "Paid"
+elseif saved and saved.Key == KeyConfig.FreeKey and saved.Tier == "Free" then
+    AccessTier = "Free"
+end
+
+local Lang, AirPos = "AR", nil
+local Locales = {
+    AR = {
+        Title = "KAYUTKA HUB • لوحة التحكم",
+        TitlePaid = "KAYUTKA HUB • لوحة PREMIUM",
+        Speed = "السرعة (1 - 676767)",
+        SpeedHack = "هاك السرعة",
+        AutoJump = "قفز تلقائي",
+        AutoFarm = "تجميع جوي",
+        AntiAFK = "منع الخمول",
+        RemoveInvisibleWalls = "إزالة الجدران الخفية (Premium)",
+        FlingWalls = "قذف الجدران (Premium)",
+        KeyTitle = "KAYUTKA HUB • نظام المفاتيح",
+        KeyDesc = "مجاني: " .. KeyConfig.FreeKey .. " | مدفوع: " .. KeyConfig.PaidKey .. "\nانسخ الديسكورد أو المفتاح المجاني ثم أدخل مفتاحك.",
+        CopyDiscord = "نسخ رابط الديسكورد",
+        CopyKey = "نسخ المفتاح المجاني",
+        CopiedDiscordMsg = "تم نسخ رابط الديسكورد!",
+        CopiedKeyMsg = "تم نسخ المفتاح المجاني: " .. KeyConfig.FreeKey,
+        KeyPlaceholder = "أدخل المفتاح المجاني أو المدفوع...",
+        SubmitKey = "تحقق وفتح السكربت",
+        InvalidKey = "المفتاح غير صحيح!",
+        ValidFree = "تم تفعيل النسخة المجانية...",
+        ValidPaid = "تم تفعيل النسخة المدفوعة (Premium)...",
+        InfoText = "مجاني: " .. KeyConfig.FreeKey .. "  •  مدفوع: " .. KeyConfig.PaidKey
+    },
+    EN = {
+        Title = "KAYUTKA HUB • CONTROL",
+        TitlePaid = "KAYUTKA HUB • PREMIUM CONTROL",
+        Speed = "Speed (1 - 676767)",
+        SpeedHack = "Speed Hack",
+        AutoJump = "Auto Jump",
+        AutoFarm = "Air Farm",
+        AntiAFK = "Anti-AFK",
+        RemoveInvisibleWalls = "Remove Invisible Walls (Premium)",
+        FlingWalls = "Fling Walls (Premium)",
+        KeyTitle = "KAYUTKA HUB • KEY SYSTEM",
+        KeyDesc = "Free: " .. KeyConfig.FreeKey .. " | Paid: " .. KeyConfig.PaidKey .. "\nCopy Discord or free key, then enter your key.",
+        CopyDiscord = "Copy Discord Link",
+        CopyKey = "Copy Free Key",
+        CopiedDiscordMsg = "Discord link copied!",
+        CopiedKeyMsg = "Free key copied: " .. KeyConfig.FreeKey,
+        KeyPlaceholder = "Enter free or paid key...",
+        SubmitKey = "Verify & Unlock",
+        InvalidKey = "Invalid key!",
+        ValidFree = "Free tier unlocked...",
+        ValidPaid = "Paid (Premium) tier unlocked...",
+        InfoText = "Free: " .. KeyConfig.FreeKey .. "  •  Paid: " .. KeyConfig.PaidKey
+    }
+}
+
+-- Anti-AFK متوافق مع الجوال بدون VirtualInputManager
+LP.Idled:Connect(function()
+    if getgenv().KayutkaHubConfig.AntiAFK then
+        local cam = workspace.CurrentCamera
+        if cam then
+            cam.CFrame = cam.CFrame * CFrame.Angles(0, math.rad(1), 0)
+        end
+    end
+end)
+
+-- حفظ حالة الجدران الخفية لاستعادتها عند الإيقاف
+local HiddenWallBackup = {}
+local FlingCooldowns = {}
+
+local function SetInvisibleWallsState(enabled)
+    if enabled then
+        for _, obj in ipairs(workspace:GetDescendants()) do
+            if obj:IsA("BasePart") and not obj:IsDescendantOf(LP.Character or workspace) then
+                local isInvisible = (obj.Transparency >= 0.9) or (obj.LocalTransparencyModifier >= 0.9)
+                if isInvisible and not HiddenWallBackup[obj] then
+                    HiddenWallBackup[obj] = {
+                        CanCollide = obj.CanCollide
+                    }
+                    obj.CanCollide = false
+                end
+            end
+        end
+    else
+        for part, state in pairs(HiddenWallBackup) do
+            if part and part.Parent then
+                pcall(function()
+                    part.CanCollide = state.CanCollide
+                end)
+            end
+        end
+        table.clear(HiddenWallBackup)
+    end
+end
+
+local function ApplyFlingWalls(rootPart)
+    if not rootPart then return end
+    local now = os.clock()
+    for _, obj in ipairs(workspace:GetDescendants()) do
+        if obj:IsA("BasePart") and not obj.Anchored and not obj:IsDescendantOf(LP.Character or workspace) then
+            local dist = (obj.Position - rootPart.Position).Magnitude
+            if dist <= 28 then
+                local last = FlingCooldowns[obj] or 0
+                if now - last >= 0.2 then
+                    FlingCooldowns[obj] = now
+                    pcall(function()
+                        if obj.ReceiveAge == 0 or not obj.Anchored then
+                            local dir = (obj.Position - rootPart.Position)
+                            if dir.Magnitude < 0.01 then
+                                dir = Vector3.new(1, 0.5, 0)
+                            else
+                                dir = dir.Unit + Vector3.new(0, 0.35, 0)
+                            end
+                            obj.AssemblyLinearVelocity = dir.Unit * 160
+                            obj.AssemblyAngularVelocity = Vector3.new(45, 45, 45)
+                        end
+                    end)
+                end
+            end
+        end
+    end
+end
+
+local GuiParent = (syn and syn.protect_gui) and CoreGui or (gethui and gethui() or CoreGui)
+
+local Gui = Instance.new("ScreenGui")
+Gui.Name, Gui.ResetOnSpawn, Gui.IgnoreGuiInset, Gui.DisplayOrder, Gui.ZIndexBehavior = "KayutkaHubGui", false, true, 999999, Enum.ZIndexBehavior.Sibling
+if syn and syn.protect_gui then syn.protect_gui(Gui) end
+Gui.Parent = GuiParent
+
+-- زر عائم دائري بإطار بنفسجي
+local ToggleBtn = Instance.new("ImageButton", Gui)
+ToggleBtn.Size, ToggleBtn.Position, ToggleBtn.BackgroundColor3 = UDim2.new(0, 48, 0, 48), UDim2.new(0, 18, 0, 72), Color3.fromRGB(22, 14, 34)
+ToggleBtn.Image, ToggleBtn.Draggable, ToggleBtn.Active, ToggleBtn.Visible = ICON_ID, true, true, true
+Instance.new("UICorner", ToggleBtn).CornerRadius = UDim.new(1, 0)
+local toggleStroke = Instance.new("UIStroke", ToggleBtn)
+toggleStroke.Color = ACCENT_COLOR
+toggleStroke.Thickness = 2
+
+task.spawn(function()
+    task.wait(2)
+    if ToggleBtn and ToggleBtn.Parent and not ToggleBtn.IsLoaded then
+        ToggleBtn.Image = FALLBACK_ICON_ID
+    end
+end)
+
+-- نافذة المفتاح (تظهر أولاً قبل فتح السكربت)
+local KeyFrame = Instance.new("Frame", Gui)
+KeyFrame.Size, KeyFrame.Position, KeyFrame.BackgroundColor3 = UDim2.new(0, 368, 0, 265), UDim2.new(0.5, -184, 0.5, -132), Color3.fromRGB(18, 12, 28)
+KeyFrame.Active, KeyFrame.Draggable, KeyFrame.Visible = true, true, (AccessTier == "None")
+Instance.new("UICorner", KeyFrame).CornerRadius = UDim.new(0, 14)
+local keyStroke = Instance.new("UIStroke", KeyFrame)
+keyStroke.Color = ACCENT_COLOR
+keyStroke.Thickness = 1.6
+
+local KeyTop = Instance.new("Frame", KeyFrame)
+KeyTop.Size, KeyTop.Position, KeyTop.BackgroundColor3 = UDim2.new(1, -16, 0, 38), UDim2.new(0, 8, 0, 8), Color3.fromRGB(29, 18, 46)
+Instance.new("UICorner", KeyTop).CornerRadius = UDim.new(0, 10)
+local keyTopStroke = Instance.new("UIStroke", KeyTop)
+keyTopStroke.Color = Color3.fromRGB(126, 58, 237)
+keyTopStroke.Thickness = 1
+
+local KeyIcon = Instance.new("ImageLabel", KeyTop)
+KeyIcon.Size, KeyIcon.Position, KeyIcon.BackgroundTransparency = UDim2.new(0, 24, 0, 24), UDim2.new(0, 8, 0.5, -12), 1
+KeyIcon.Image = ICON_ID
+Instance.new("UICorner", KeyIcon).CornerRadius = UDim.new(1, 0)
+
+local KeyTitleLbl = Instance.new("TextLabel", KeyTop)
+KeyTitleLbl.Size, KeyTitleLbl.Position, KeyTitleLbl.BackgroundTransparency = UDim2.new(1, -72, 1, 0), UDim2.new(0, 38, 0, 0), 1
+KeyTitleLbl.Text, KeyTitleLbl.TextColor3, KeyTitleLbl.TextSize, KeyTitleLbl.Font, KeyTitleLbl.TextXAlignment = Locales[Lang].KeyTitle, Color3.fromRGB(245, 235, 255), 12, Enum.Font.GothamBold, Enum.TextXAlignment.Left
+
+local KeyCloseBtn = Instance.new("TextButton", KeyTop)
+KeyCloseBtn.Size, KeyCloseBtn.Position, KeyCloseBtn.BackgroundColor3, KeyCloseBtn.Text = UDim2.new(0, 24, 0, 24), UDim2.new(1, -30, 0.5, -12), Color3.fromRGB(147, 51, 234), "✕"
+KeyCloseBtn.TextColor3, KeyCloseBtn.TextSize, KeyCloseBtn.Font = Color3.new(1, 1, 1), 11, Enum.Font.GothamBold
+Instance.new("UICorner", KeyCloseBtn).CornerRadius = UDim.new(0, 6)
+KeyCloseBtn.MouseButton1Click:Connect(function() Gui:Destroy() end)
+
+local KeyDescLbl = Instance.new("TextLabel", KeyFrame)
+KeyDescLbl.Size, KeyDescLbl.Position, KeyDescLbl.BackgroundTransparency = UDim2.new(1, -24, 0, 42), UDim2.new(0, 12, 0, 50), 1
+KeyDescLbl.Text, KeyDescLbl.TextColor3, KeyDescLbl.TextSize, KeyDescLbl.Font, KeyDescLbl.TextWrapped = Locales[Lang].KeyDesc, Color3.fromRGB(216, 180, 254), 11, Enum.Font.GothamMedium, true
+
+local DiscordBtn = Instance.new("TextButton", KeyFrame)
+DiscordBtn.Size, DiscordBtn.Position, DiscordBtn.BackgroundColor3 = UDim2.new(0.5, -15, 0, 32), UDim2.new(0, 12, 0, 98), Color3.fromRGB(88, 28, 135)
+DiscordBtn.Text, DiscordBtn.TextColor3, DiscordBtn.TextSize, DiscordBtn.Font = Locales[Lang].CopyDiscord, Color3.new(1, 1, 1), 11, Enum.Font.GothamBold
+Instance.new("UICorner", DiscordBtn).CornerRadius = UDim.new(0, 8)
+local discStroke = Instance.new("UIStroke", DiscordBtn)
+discStroke.Color = ACCENT_COLOR
+discStroke.Thickness = 1
+
+local CopyKeyBtn = Instance.new("TextButton", KeyFrame)
+CopyKeyBtn.Size, CopyKeyBtn.Position, CopyKeyBtn.BackgroundColor3 = UDim2.new(0.5, -15, 0, 32), UDim2.new(0.5, 3, 0, 98), Color3.fromRGB(107, 33, 168)
+CopyKeyBtn.Text, CopyKeyBtn.TextColor3, CopyKeyBtn.TextSize, CopyKeyBtn.Font = Locales[Lang].CopyKey, Color3.new(1, 1, 1), 11, Enum.Font.GothamBold
+Instance.new("UICorner", CopyKeyBtn).CornerRadius = UDim.new(0, 8)
+local copyKeyStroke = Instance.new("UIStroke", CopyKeyBtn)
+copyKeyStroke.Color = ACCENT_COLOR
+copyKeyStroke.Thickness = 1
+
+local KeyInput = Instance.new("TextBox", KeyFrame)
+KeyInput.Size, KeyInput.Position, KeyInput.BackgroundColor3 = UDim2.new(1, -24, 0, 32), UDim2.new(0, 12, 0, 138), Color3.fromRGB(25, 15, 40)
+KeyInput.PlaceholderText, KeyInput.Text, KeyInput.TextColor3, KeyInput.TextSize, KeyInput.Font = Locales[Lang].KeyPlaceholder, "", Color3.fromRGB(245, 235, 255), 12, Enum.Font.GothamBold
+Instance.new("UICorner", KeyInput).CornerRadius = UDim.new(0, 8)
+local inputStroke = Instance.new("UIStroke", KeyInput)
+inputStroke.Color = Color3.fromRGB(126, 58, 237)
+inputStroke.Thickness = 1
+
+local SubmitKeyBtn = Instance.new("TextButton", KeyFrame)
+SubmitKeyBtn.Size, SubmitKeyBtn.Position, SubmitKeyBtn.BackgroundColor3 = UDim2.new(1, -24, 0, 34), UDim2.new(0, 12, 0, 178), ACCENT_COLOR
+SubmitKeyBtn.Text, SubmitKeyBtn.TextColor3, SubmitKeyBtn.TextSize, SubmitKeyBtn.Font = Locales[Lang].SubmitKey, Color3.new(1, 1, 1), 12, Enum.Font.GothamBold
+Instance.new("UICorner", SubmitKeyBtn).CornerRadius = UDim.new(0, 8)
+
+local KeyStatusLbl = Instance.new("TextLabel", KeyFrame)
+KeyStatusLbl.Size, KeyStatusLbl.Position, KeyStatusLbl.BackgroundTransparency = UDim2.new(1, -24, 0, 30), UDim2.new(0, 12, 0, 220), 1
+KeyStatusLbl.Text, KeyStatusLbl.TextColor3, KeyStatusLbl.TextSize, KeyStatusLbl.Font, KeyStatusLbl.TextWrapped = Locales[Lang].InfoText, Color3.fromRGB(192, 132, 252), 10, Enum.Font.GothamMedium, true
+
+-- النافذة الرئيسية للسكربت (تُفتح بعد التحقق من المفتاح)
+local Main = Instance.new("Frame", Gui)
+Main.Size, Main.Position, Main.BackgroundColor3 = UDim2.new(0, 380, 0, 290), UDim2.new(0.5, -190, 0.5, -145), Color3.fromRGB(18, 12, 28)
+Main.Active, Main.Draggable, Main.Visible = true, true, (AccessTier ~= "None")
+Instance.new("UICorner", Main).CornerRadius = UDim.new(0, 14)
+local mainStroke = Instance.new("UIStroke", Main)
+mainStroke.Color = ACCENT_COLOR
+mainStroke.Thickness = 1.6
+
+-- شريط علوي (Top Bar)
+local TopBar = Instance.new("Frame", Main)
+TopBar.Size, TopBar.Position, TopBar.BackgroundColor3 = UDim2.new(1, -16, 0, 40), UDim2.new(0, 8, 0, 8), Color3.fromRGB(29, 18, 46)
+Instance.new("UICorner", TopBar).CornerRadius = UDim.new(0, 10)
+local topStroke = Instance.new("UIStroke", TopBar)
+topStroke.Color = Color3.fromRGB(126, 58, 237)
+topStroke.Thickness = 1
+
+local StatusDot = Instance.new("Frame", TopBar)
+StatusDot.Size, StatusDot.Position, StatusDot.BackgroundColor3 = UDim2.new(0, 8, 0, 8), UDim2.new(0, 12, 0.5, -4), Color3.fromRGB(216, 180, 254)
+Instance.new("UICorner", StatusDot).CornerRadius = UDim.new(1, 0)
+
+local Title = Instance.new("TextLabel", TopBar)
+Title.Size, Title.Position, Title.BackgroundTransparency = UDim2.new(1, -110, 1, 0), UDim2.new(0, 26, 0, 0), 1
+Title.Text, Title.TextColor3, Title.TextSize, Title.Font, Title.TextXAlignment = Locales[Lang].Title, Color3.fromRGB(245, 235, 255), 12, Enum.Font.GothamBold, Enum.TextXAlignment.Left
+
+local LangBtn = Instance.new("TextButton", TopBar)
+LangBtn.Size, LangBtn.Position, LangBtn.BackgroundColor3, LangBtn.Text = UDim2.new(0, 48, 0, 24), UDim2.new(1, -82, 0.5, -12), Color3.fromRGB(59, 28, 102), "EN/AR"
+LangBtn.TextColor3, LangBtn.TextSize, LangBtn.Font = Color3.fromRGB(233, 213, 255), 10, Enum.Font.GothamBold
+Instance.new("UICorner", LangBtn).CornerRadius = UDim.new(0, 6)
+local langStroke = Instance.new("UIStroke", LangBtn)
+langStroke.Color = ACCENT_COLOR
+langStroke.Thickness = 1
+
+local Close = Instance.new("TextButton", TopBar)
+Close.Size, Close.Position, Close.BackgroundColor3, Close.Text = UDim2.new(0, 24, 0, 24), UDim2.new(1, -30, 0.5, -12), Color3.fromRGB(147, 51, 234), "✕"
+Close.TextColor3, Close.TextSize, Close.Font = Color3.new(1, 1, 1), 11, Enum.Font.GothamBold
+Instance.new("UICorner", Close).CornerRadius = UDim.new(0, 6)
+Close.MouseButton1Click:Connect(function()
+    SetInvisibleWallsState(false)
+    Gui:Destroy()
+end)
+
+local List = Instance.new("ScrollingFrame", Main)
+List.Size, List.Position, List.BackgroundTransparency = UDim2.new(1, -16, 1, -58), UDim2.new(0, 8, 0, 52), 1
+List.CanvasSize, List.AutomaticCanvasSize, List.ScrollBarThickness = UDim2.new(0, 0, 0, 0), Enum.AutomaticSize.Y, 3
+List.ScrollBarImageColor3 = ACCENT_COLOR
+local Layout = Instance.new("UIListLayout", List)
+Layout.SortOrder, Layout.Padding = Enum.SortOrder.LayoutOrder, UDim.new(0, 6)
+
+local Refs = {}
+local PaidRows = {}
+
+local function RefreshTierUI()
+    local isPaid = (AccessTier == "Paid")
+    Title.Text = isPaid and Locales[Lang].TitlePaid or Locales[Lang].Title
+    StatusDot.BackgroundColor3 = isPaid and VIP_COLOR or Color3.fromRGB(216, 180, 254)
+    mainStroke.Color = isPaid and VIP_COLOR or ACCENT_COLOR
+    for _, row in ipairs(PaidRows) do
+        row.Visible = isPaid
+    end
+    if not isPaid then
+        getgenv().KayutkaHubConfig.RemoveInvisibleWalls = false
+        getgenv().KayutkaHubConfig.FlingWalls = false
+        SetInvisibleWallsState(false)
+    end
+end
+
+local function AddToggle(key, def, isVipOnly, cb)
+    local F = Instance.new("Frame", List)
+    F.Size, F.BackgroundColor3 = UDim2.new(1, 0, 0, 36), Color3.fromRGB(29, 18, 46)
+    F.Visible = (not isVipOnly) or (AccessTier == "Paid")
+    Instance.new("UICorner", F).CornerRadius = UDim.new(0, 8)
+    local rowStroke = Instance.new("UIStroke", F)
+    rowStroke.Color = isVipOnly and VIP_COLOR or Color3.fromRGB(91, 33, 182)
+    rowStroke.Thickness = 1
+
+    if isVipOnly then
+        table.insert(PaidRows, F)
+    end
+
+    local L = Instance.new("TextLabel", F)
+    L.Size, L.Position, L.BackgroundTransparency = UDim2.new(0.72, 0, 1, 0), UDim2.new(0, 12, 0, 0), 1
+    L.Text, L.TextColor3, L.TextSize, L.Font, L.TextXAlignment = Locales[Lang][key], isVipOnly and Color3.fromRGB(254, 240, 138) or Color3.fromRGB(243, 232, 255), 12, Enum.Font.GothamMedium, Enum.TextXAlignment.Left
+    table.insert(Refs, { L = L, K = key })
+
+    local activeCol = isVipOnly and VIP_COLOR or ACCENT_COLOR
+
+    local B = Instance.new("TextButton", F)
+    B.Size, B.Position, B.BackgroundColor3, B.Text = UDim2.new(0, 42, 0, 20), UDim2.new(1, -52, 0.5, -10), def and activeCol or Color3.fromRGB(52, 34, 78), ""
+    Instance.new("UICorner", B).CornerRadius = UDim.new(1, 0)
+
+    local C = Instance.new("Frame", B)
+    C.Size, C.Position, C.BackgroundColor3 = UDim2.new(0, 16, 0, 16), def and UDim2.new(1, -18, 0.5, -8) or UDim2.new(0, 2, 0.5, -8), Color3.fromRGB(250, 245, 255)
+    Instance.new("UICorner", C).CornerRadius = UDim.new(1, 0)
+
+    local s = def
+    B.MouseButton1Click:Connect(function()
+        s = not s
+        C.Position = s and UDim2.new(1, -18, 0.5, -8) or UDim2.new(0, 2, 0.5, -8)
+        B.BackgroundColor3 = s and activeCol or Color3.fromRGB(52, 34, 78)
+        cb(s)
+    end)
+end
+
+local function AddNum(key, def, minV, maxV, cb)
+    local F = Instance.new("Frame", List)
+    F.Size, F.BackgroundColor3 = UDim2.new(1, 0, 0, 36), Color3.fromRGB(29, 18, 46)
+    Instance.new("UICorner", F).CornerRadius = UDim.new(0, 8)
+    local rowStroke = Instance.new("UIStroke", F)
+    rowStroke.Color = Color3.fromRGB(91, 33, 182)
+    rowStroke.Thickness = 1
+
+    local L = Instance.new("TextLabel", F)
+    L.Size, L.Position, L.BackgroundTransparency = UDim2.new(0.56, 0, 1, 0), UDim2.new(0, 12, 0, 0), 1
+    L.Text, L.TextColor3, L.TextSize, L.Font, L.TextXAlignment = Locales[Lang][key], Color3.fromRGB(243, 232, 255), 12, Enum.Font.GothamMedium, Enum.TextXAlignment.Left
+    table.insert(Refs, { L = L, K = key })
+
+    local TB = Instance.new("TextBox", F)
+    TB.Size, TB.Position, TB.BackgroundColor3 = UDim2.new(0, 84, 0, 24), UDim2.new(1, -94, 0.5, -12), Color3.fromRGB(20, 12, 32)
+    TB.Text, TB.TextColor3, TB.TextSize, TB.Font = tostring(def), Color3.fromRGB(216, 180, 254), 12, Enum.Font.GothamBold
+    Instance.new("UICorner", TB).CornerRadius = UDim.new(0, 6)
+    local tbStroke = Instance.new("UIStroke", TB)
+    tbStroke.Color = ACCENT_COLOR
+    tbStroke.Thickness = 1
+
+    TB.FocusLost:Connect(function()
+        local v = tonumber(TB.Text)
+        if v then
+            v = math.clamp(v, minV, maxV)
+            TB.Text = tostring(v)
+            cb(v)
+        else
+            TB.Text = tostring(def)
+        end
+    end)
+end
+
+local function UnlockWithTier(tier)
+    AccessTier = tier
+    RefreshTierUI()
+    KeyFrame.Visible = false
+    Main.Visible = true
+end
+
+DiscordBtn.MouseButton1Click:Connect(function()
+    if setclipboard then
+        setclipboard(KeyConfig.DiscordLink)
+    end
+    KeyStatusLbl.Text = Locales[Lang].CopiedDiscordMsg .. " (" .. KeyConfig.DiscordLink .. ")"
+    KeyStatusLbl.TextColor3 = Color3.fromRGB(216, 180, 254)
+end)
+
+CopyKeyBtn.MouseButton1Click:Connect(function()
+    if setclipboard then
+        setclipboard(KeyConfig.FreeKey)
+    end
+    KeyInput.Text = KeyConfig.FreeKey
+    KeyStatusLbl.Text = Locales[Lang].CopiedKeyMsg
+    KeyStatusLbl.TextColor3 = Color3.fromRGB(216, 180, 254)
+end)
+
+SubmitKeyBtn.MouseButton1Click:Connect(function()
+    local entered = KeyInput.Text:gsub("^%s+", ""):gsub("%s+$", "")
+    if entered == KeyConfig.PaidKey then
+        SaveAccessData("Paid", entered)
+        KeyStatusLbl.Text = Locales[Lang].ValidPaid
+        KeyStatusLbl.TextColor3 = VIP_COLOR
+        task.wait(0.25)
+        UnlockWithTier("Paid")
+    elseif entered == KeyConfig.FreeKey then
+        SaveAccessData("Free", entered)
+        KeyStatusLbl.Text = Locales[Lang].ValidFree
+        KeyStatusLbl.TextColor3 = Color3.fromRGB(134, 239, 172)
+        task.wait(0.25)
+        UnlockWithTier("Free")
+    else
+        KeyStatusLbl.Text = Locales[Lang].InvalidKey
+        KeyStatusLbl.TextColor3 = Color3.fromRGB(248, 113, 113)
+    end
+end)
+
+ToggleBtn.MouseButton1Click:Connect(function()
+    if AccessTier == "None" then
+        KeyFrame.Visible = not KeyFrame.Visible
+    else
+        Main.Visible = not Main.Visible
+    end
+end)
+
+UIS.InputBegan:Connect(function(i, gp)
+    if not gp and i.KeyCode == Enum.KeyCode.RightShift then
+        if AccessTier == "None" then
+            KeyFrame.Visible = not KeyFrame.Visible
+        else
+            Main.Visible = not Main.Visible
+        end
+    end
+end)
+
+LangBtn.MouseButton1Click:Connect(function()
+    Lang = Lang == "AR" and "EN" or "AR"
+    Title.Text = (AccessTier == "Paid") and Locales[Lang].TitlePaid or Locales[Lang].Title
+    KeyTitleLbl.Text = Locales[Lang].KeyTitle
+    KeyDescLbl.Text = Locales[Lang].KeyDesc
+    DiscordBtn.Text = Locales[Lang].CopyDiscord
+    CopyKeyBtn.Text = Locales[Lang].CopyKey
+    KeyInput.PlaceholderText = Locales[Lang].KeyPlaceholder
+    SubmitKeyBtn.Text = Locales[Lang].SubmitKey
+    KeyStatusLbl.Text = Locales[Lang].InfoText
+    for _, r in ipairs(Refs) do r.L.Text = Locales[Lang][r.K] end
+end)
+
+LP.CharacterAdded:Connect(function()
+    AirPos = nil
+end)
+
+-- الميزات العادية (تظهر للمفتاح المجاني والمدفوع)
+AddToggle("SpeedHack", false, false, function(s)
+    getgenv().KayutkaHubConfig.SpeedHack = s
+    if not s and LP.Character and LP.Character:FindFirstChildOfClass("Humanoid") then
+        LP.Character:FindFirstChildOfClass("Humanoid").WalkSpeed = 16
+    end
+end)
+AddNum("Speed", 16, 1, 676767, function(v) getgenv().KayutkaHubConfig.WalkSpeed = v end)
+AddToggle("AutoJump", false, false, function(s) getgenv().KayutkaHubConfig.AutoJump = s end)
+AddToggle("AutoFarm", false, false, function(s)
+    getgenv().KayutkaHubConfig.AutoFarmLevel = s
+    local r = LP.Character and LP.Character:FindFirstChild("HumanoidRootPart")
+    AirPos = (s and r) and (r.Position + Vector3.new(0, 60, 0)) or nil
+end)
+AddToggle("AntiAFK", true, false, function(s) getgenv().KayutkaHubConfig.AntiAFK = s end)
+
+-- ميزات المفتاح المدفوع (تظهر فقط عند إدخال مفتاح Premium)
+AddToggle("RemoveInvisibleWalls", false, true, function(s)
+    getgenv().KayutkaHubConfig.RemoveInvisibleWalls = s
+    SetInvisibleWallsState(s)
+end)
+AddToggle("FlingWalls", false, true, function(s)
+    getgenv().KayutkaHubConfig.FlingWalls = s
+end)
+
+RefreshTierUI()
+
+RunService.RenderStepped:Connect(function()
+    if AccessTier == "None" then return end
+    local cfg, char = getgenv().KayutkaHubConfig, LP.Character
+    if not char then return end
+    local hum, root = char:FindFirstChildOfClass("Humanoid"), char:FindFirstChild("HumanoidRootPart")
+    if hum and root then
+        if cfg.SpeedHack then hum.WalkSpeed = cfg.WalkSpeed end
+        if cfg.AutoJump and hum.FloorMaterial ~= Enum.Material.Air and not cfg.AutoFarmLevel then
+            hum:ChangeState(Enum.HumanoidStateType.Jumping)
+        end
+        if cfg.AutoFarmLevel then
+            if not AirPos then AirPos = root.Position + Vector3.new(0, 60, 0) end
+            root.CFrame, root.AssemblyLinearVelocity = CFrame.new(AirPos), Vector3.zero
+        end
+        if AccessTier == "Paid" then
+            if cfg.RemoveInvisibleWalls then
+                SetInvisibleWallsState(true)
+            end
+            if cfg.FlingWalls then
+                ApplyFlingWalls(root)
+            end
+        end
+    end
+end)
